@@ -14,15 +14,15 @@ const CONFIG = Object.freeze({
 });
 
 const ACTIVITIES = [
-  ["Kaffee trinken", "☕"], ["Spaziergang", "♧"], ["Minigolf", "⛳"],
-  ["Bowling", "◉"], ["Escape Room", "⌁"], ["Picknick", "♢"],
-  ["Sonnenuntergang", "☀"], ["Cocktailbar", "♨"], ["Frühstück", "◒"],
-  ["Brunch", "✤"], ["Überraschung", "✦"]
+  ["Kaffee trinken", "☕"], ["Spaziergang", "🌷"], ["Minigolf", "⛳"],
+  ["Bowling", "🎳"], ["Escape Room", "🗝️"], ["Picknick", "🧺"],
+  ["Sonnenuntergang", "🌅"], ["Cocktailbar", "🍹"], ["Frühstück", "🥐"],
+  ["Brunch", "🥞"], ["Überraschung", "🎁"]
 ];
 const RESTAURANTS = [
   ["Italienisch", "🍝"], ["Sushi", "🍣"], ["Burger", "🍔"],
-  ["Steak", "♨"], ["Asiatisch", "🥢"], ["Tapas", "◌"],
-  ["Café", "☕"], ["Pizza", "🍕"], ["Fine Dining", "✧"], ["Etwas anderes", "+"]
+  ["Steak", "🥩"], ["Asiatisch", "🥢"], ["Tapas", "🫒"],
+  ["Café", "🧁"], ["Pizza", "🍕"], ["Fine Dining", "🥂"], ["Etwas anderes", "💡"]
 ];
 const STORAGE_KEY = "datePlannerProgressV1";
 const THEME_KEY = "datePlannerTheme";
@@ -132,7 +132,7 @@ function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
   localStorage.setItem(THEME_KEY, theme);
   const effectiveDark = theme === "dark" || (theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
-  $("meta[name='theme-color']").content = effectiveDark ? "#171315" : "#fff8f4";
+  $("meta[name='theme-color']").content = effectiveDark ? "#2a0f1f" : "#fff0f6";
 }
 
 function cycleTheme() {
@@ -364,7 +364,7 @@ function startCountdown() {
   clearInterval(countdownTimer);
   const update = () => {
     const diff = getMeetingDate() - new Date();
-    if (diff <= 0) { $("#countdown").textContent = "Heute ist es so weit. ♥"; clearInterval(countdownTimer); return; }
+    if (diff <= 0) { $("#countdown").textContent = "Heute ist es so weit! 💖"; clearInterval(countdownTimer); return; }
     const days = Math.floor(diff / 86400000);
     const hours = Math.floor(diff % 86400000 / 3600000);
     const minutes = Math.floor(diff % 3600000 / 60000);
@@ -477,12 +477,13 @@ async function sendEmail() {
 
 function createHeartBurst() {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  for (let i = 0; i < 9; i++) {
+  const symbols = ["💖", "💕", "🌸", "💗", "🌷", "♥", "💘", "🌹"];
+  for (let i = 0; i < 22; i++) {
     const heart = document.createElement("span");
-    heart.textContent = "♥"; heart.style.cssText = `position:fixed;z-index:60;left:50%;top:50%;color:var(--primary);pointer-events:none;transition:transform .9s ease,opacity .9s;`;
+    heart.textContent = symbols[i % symbols.length]; heart.style.cssText = `position:fixed;z-index:60;left:50%;top:50%;font-size:${1 + Math.random() * 1.4}rem;color:var(--primary);pointer-events:none;transition:transform 1.4s cubic-bezier(.2,.8,.2,1),opacity 1.4s;`;
     document.body.append(heart);
-    requestAnimationFrame(() => { heart.style.transform = `translate(${(Math.random()-.5)*280}px,${(Math.random()-.7)*230}px) rotate(${Math.random()*90}deg) scale(${.5+Math.random()})`; heart.style.opacity = "0"; });
-    setTimeout(() => heart.remove(), 950);
+    requestAnimationFrame(() => { heart.style.transform = `translate(${(Math.random()-.5)*520}px,${(Math.random()-.65)*440}px) rotate(${(Math.random()-.5)*120}deg) scale(${.6+Math.random()})`; heart.style.opacity = "0"; });
+    setTimeout(() => heart.remove(), 1500);
   }
 }
 
@@ -490,13 +491,15 @@ function launchConfetti() {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const canvas = $("#confetti"), context = canvas.getContext("2d");
   canvas.width = innerWidth * devicePixelRatio; canvas.height = innerHeight * devicePixelRatio; context.scale(devicePixelRatio, devicePixelRatio);
-  const colors = ["#c85d69", "#e58c77", "#efb6b8", "#f0c98b"];
-  const pieces = Array.from({ length: 70 }, () => ({ x: Math.random()*innerWidth, y:-20-Math.random()*200, size:4+Math.random()*7, speed:2+Math.random()*3, drift:(Math.random()-.5)*2, turn:Math.random()*6, color:colors[Math.floor(Math.random()*colors.length)] }));
+  const colors = ["#e0407f", "#ff6fa8", "#ff9ccc", "#ffc4e1", "#ff4d94"];
+  const symbols = ["♥", "♥", "♥", "❀", "✿", "🌸", "💖"];
+  const pieces = Array.from({ length: 90 }, () => ({ x: Math.random()*innerWidth, y:-20-Math.random()*300, size:12+Math.random()*16, speed:1.5+Math.random()*2.5, drift:(Math.random()-.5)*1.6, turn:Math.random()*6, spin:(Math.random()-.5)*.08, color:colors[Math.floor(Math.random()*colors.length)], symbol:symbols[Math.floor(Math.random()*symbols.length)] }));
+  context.textAlign = "center"; context.textBaseline = "middle";
   let frame = 0;
   function draw() {
     context.clearRect(0,0,innerWidth,innerHeight);
-    pieces.forEach(p => { p.y += p.speed; p.x += p.drift; p.turn += .08; context.save(); context.translate(p.x,p.y); context.rotate(p.turn); context.fillStyle=p.color; context.fillRect(-p.size/2,-p.size/2,p.size,p.size*.65); context.restore(); });
-    if (frame++ < 240) requestAnimationFrame(draw); else context.clearRect(0,0,innerWidth,innerHeight);
+    pieces.forEach(p => { p.y += p.speed; p.x += p.drift + Math.sin((frame + p.turn * 40) / 25) * .6; p.turn += p.spin; context.save(); context.translate(p.x,p.y); context.rotate(p.turn); context.fillStyle=p.color; context.font=`${p.size}px sans-serif`; context.fillText(p.symbol,0,0); context.restore(); });
+    if (frame++ < 320) requestAnimationFrame(draw); else context.clearRect(0,0,innerWidth,innerHeight);
   } draw();
 }
 
@@ -516,7 +519,15 @@ function addRipple(event) {
 function initializeParticles() {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const fragment = document.createDocumentFragment();
-  for (let i=0;i<12;i++) { const p=document.createElement("span");p.className="particle";p.textContent=i%3?"•":"♥";p.style.left=`${Math.random()*100}%`;p.style.animationDuration=`${12+Math.random()*14}s`;p.style.animationDelay=`-${Math.random()*20}s`;fragment.append(p); }
+  const symbols = ["♥", "💕", "🌸", "♡", "🌷", "💗", "✿", "🌹", "💖", "❀"];
+  for (let i=0;i<28;i++) {
+    const p=document.createElement("span"), inner=document.createElement("span");
+    p.className="particle"; inner.textContent=symbols[i % symbols.length]; p.append(inner);
+    p.style.left=`${Math.random()*100}%`; p.style.setProperty("--size", `${.8+Math.random()*1.4}rem`);
+    p.style.animationDuration=`${14+Math.random()*16}s`; p.style.animationDelay=`-${Math.random()*25}s`;
+    inner.style.animationDelay=`-${Math.random()*3}s`;
+    fragment.append(p);
+  }
   $("#particles").append(fragment);
 }
 
@@ -571,7 +582,7 @@ async function init() {
   $("#other-input").addEventListener("input", syncStateFromFields);
   $("#message-input").addEventListener("input", () => { syncStateFromFields(); $("#char-count").textContent = $("#message-input").value.length; });
   $("#message-inspiration").addEventListener("click", () => {
-    const ideas = ["Ich freue mich jetzt schon auf die Zeit mit dir. ♥", "Klingt nach einem ziemlich guten Plan, finde ich.", "Eine kleine Überraschung darf trotzdem noch bleiben."];
+    const ideas = ["Ich freue mich jetzt schon auf die Zeit mit dir. 💕", "Klingt nach einem ziemlich guten Plan, finde ich. 🌸", "Eine kleine Überraschung darf trotzdem noch bleiben. 🎁", "Ich zähle schon die Tage! 💖", "Mit dir wird jeder Tag ein bisschen rosa. 🌷"];
     $("#message-input").value = ideas[Math.floor(Math.random()*ideas.length)]; syncStateFromFields(); $("#char-count").textContent = state.message.length;
   });
   $("#calendar-button").addEventListener("click", createICS);
