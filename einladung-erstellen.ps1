@@ -1,4 +1,4 @@
-# Erzeugt einladung.public.json aus deiner lokalen einladung.json.
+﻿# Erzeugt einladung.public.json aus deiner lokalen einladung.json.
 # einladung.json (mit Klartext-Namen) wird NICHT hochgeladen.
 # einladung.public.json enthält nur einen Hash des Vornamens und deinen Namen verschlüsselt.
 # Aufruf: powershell -ExecutionPolicy Bypass -File einladung-erstellen.ps1
