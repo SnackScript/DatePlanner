@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Eine persönliche Einladung – nur für dich.">
   <meta name="theme-color" content="#fff8f4">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://formspree.io; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://formspree.io; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex, nofollow">
   <title>Date Planner</title>
@@ -41,27 +41,6 @@
           <p class="form-message" id="name-error" role="alert" aria-live="polite"></p>
         </form>
         <p class="privacy-note">Dein Name wird nur hier auf deinem Gerät geprüft.</p>
-      </div>
-    </section>
-
-    <section class="gate page" id="setup" aria-labelledby="setup-title" hidden>
-      <div class="glass welcome-card">
-        <div class="eyebrow"><span class="eyebrow-dot"></span> Einladung erstellen</div>
-        <h1 id="setup-title">Persönlichen Link erstellen</h1>
-        <p class="lead">Alles passiert nur in diesem Browser. Es wird nichts gespeichert oder gesendet.</p>
-        <form id="setup-form" novalidate>
-          <label for="setup-from">Dein Name (wird in der Einladung angezeigt, optional)</label>
-          <div class="input-row"><input id="setup-from" type="text" maxlength="40" autocomplete="off"></div>
-          <label for="setup-to">Vorname der eingeladenen Person (steht nur als Hash im Link)</label>
-          <div class="input-row"><input id="setup-to" type="text" maxlength="50" autocomplete="off" required></div>
-          <div class="input-row"><button class="button primary" type="submit">Link erstellen</button></div>
-          <p class="form-message" id="setup-error" role="alert" aria-live="polite"></p>
-        </form>
-        <div id="setup-result" hidden>
-          <label for="setup-link">Dein privater Einladungslink</label>
-          <div class="input-row"><input id="setup-link" type="text" readonly><button class="button secondary" id="setup-copy" type="button">Kopieren</button></div>
-          <p class="privacy-note">Teile diesen Link nur privat. Der Teil nach dem # wird nie an den Server übertragen.</p>
-        </div>
       </div>
     </section>
 

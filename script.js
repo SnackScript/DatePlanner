@@ -1,10 +1,12 @@
 "use strict";
 
-// Öffentliche Einstellungen. Hier stehen bewusst KEINE Namen und KEINE E-Mail-Adressen:
-// Namen kommen ausschließlich aus dem privaten Einladungslink (Teil nach dem #),
-// die Empfängeradresse ist nur im Formspree-Konto hinterlegt.
+// Öffentliche Einstellungen. Hier stehen bewusst KEINE Namen und KEINE E-Mail-Adressen.
+// Namen pflegst du lokal in einladung.json; link-erstellen.ps1 erzeugt daraus
+// einladung.public.json (nur Hash + verschlüsselter Absendername).
+// Die Empfängeradresse ist nur im Formspree-Konto hinterlegt.
 const CONFIG = Object.freeze({
   formspreeEndpoint: "https://formspree.io/f/xpqgyogz",
+  inviteFile: "einladung.public.json",
   websiteTitle: "Date Planner",
   meetingDurationHours: 5,
   defaultTheme: "auto",
@@ -24,14 +26,14 @@ const RESTAURANTS = [
 ];
 const STORAGE_KEY = "datePlannerProgressV1";
 const THEME_KEY = "datePlannerTheme";
-const ACCESS_KEY = "datePlannerUnlockedV2";
-const INVITE_KEY = "datePlannerInviteV2";
+const ACCESS_KEY = "datePlannerUnlockedV3";
 const STEP_NAMES = ["Zeitpunkt", "Aktivität", "Restaurant", "Nachricht", "Zusammenfassung"];
-const KEY_PATTERN = /^[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}$/;
+const B64URL = /^[A-Za-z0-9_-]+$/;
 const initialState = () => ({ step: 1, date: "", time: "", activity: "", restaurant: "", other: "", message: "" });
 let state = initialState();
 let countdownTimer = null;
-let invite = null; // { k: "salt.hash", from: "Name oder leer" }
+let invite = null; // { salt, check, iv, von } aus einladung.public.json
+let sender = "";   // erst nach richtiger Namenseingabe entschlüsselt
 let alreadySent = false;
 
 const $ = (selector, scope = document) => scope.querySelector(selector);
@@ -56,77 +58,71 @@ function fromBase64Url(text) {
   return Uint8Array.from(atob(base64), char => char.charCodeAt(0));
 }
 
-async function deriveNameHash(name, salt) {
+// PBKDF2 liefert 64 Byte: die ersten 32 zum Prüfen des Namens, die letzten 32 als AES-Schlüssel.
+async function deriveSecrets(name, salt) {
   const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(normalizeName(name)), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: CONFIG.pbkdf2Iterations, hash: "SHA-256" }, material, 256);
-  return toBase64Url(new Uint8Array(bits));
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: CONFIG.pbkdf2Iterations, hash: "SHA-256" }, material, 512));
+  return { check: toBase64Url(bits.slice(0, 32)), key: bits.slice(32, 64) };
 }
 
-function loadInvite() {
-  const params = new URLSearchParams(location.hash.slice(1));
-  const key = params.get("k");
-  if (key && KEY_PATTERN.test(key)) {
-    invite = { k: key, from: cleanDisplayName(params.get("von")) };
-    sessionStorage.setItem(INVITE_KEY, JSON.stringify(invite));
-    // Namen/Schlüssel aus der Adressleiste entfernen (Screenshots, Verlauf beim Teilen).
-    history.replaceState(null, "", location.pathname + location.search);
-    return;
-  }
+async function loadInvite() {
   try {
-    const saved = JSON.parse(sessionStorage.getItem(INVITE_KEY));
-    if (saved && KEY_PATTERN.test(saved.k)) invite = { k: saved.k, from: cleanDisplayName(saved.from) };
+    const response = await fetch(CONFIG.inviteFile, { cache: "no-store", credentials: "omit" });
+    if (!response.ok) return;
+    const data = await response.json();
+    const valid = data && typeof data === "object"
+      && ["salt", "check", "iv"].every(field => typeof data[field] === "string" && B64URL.test(data[field]))
+      && typeof data.von === "string" && (data.von === "" || B64URL.test(data.von))
+      && fromBase64Url(data.salt).length === 16 && fromBase64Url(data.check).length === 32 && fromBase64Url(data.iv).length === 16;
+    if (valid) invite = { salt: data.salt, check: data.check, iv: data.iv, von: data.von };
   } catch {
-    sessionStorage.removeItem(INVITE_KEY);
+    invite = null;
   }
 }
 
-async function validateName(value) {
+async function decryptSender(key) {
+  if (!invite.von) return "";
+  try {
+    const aesKey = await crypto.subtle.importKey("raw", key, "AES-CBC", false, ["decrypt"]);
+    const plain = await crypto.subtle.decrypt({ name: "AES-CBC", iv: fromBase64Url(invite.iv) }, aesKey, fromBase64Url(invite.von));
+    return cleanDisplayName(new TextDecoder().decode(plain));
+  } catch {
+    return "";
+  }
+}
+
+async function unlockWithName(value) {
   if (!invite || !normalizeName(value)) return false;
-  const [salt, expected] = invite.k.split(".");
-  return (await deriveNameHash(value, fromBase64Url(salt))) === expected;
+  const { check, key } = await deriveSecrets(value, fromBase64Url(invite.salt));
+  if (check !== invite.check) return false;
+  sender = await decryptSender(key);
+  sessionStorage.setItem(ACCESS_KEY, JSON.stringify({ salt: invite.salt, from: sender }));
+  return true;
+}
+
+function restoreSession() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(ACCESS_KEY));
+    if (saved && saved.salt === invite.salt) { sender = cleanDisplayName(saved.from); return true; }
+  } catch {
+    sessionStorage.removeItem(ACCESS_KEY);
+  }
+  return false;
 }
 
 function senderName() {
-  return invite?.from || "";
+  return sender;
 }
 
 function applyPersonalization() {
-  const from = senderName();
-  $("#footer-name").textContent = from ? ` von ${from}` : "";
+  $("#footer-name").textContent = sender ? ` von ${sender}` : "";
   $("#email-button-label").textContent = defaultSendLabel();
 }
 
 function showMissingInvite() {
-  $("#gate-lead").textContent = "Diese Seite funktioniert nur mit einem persönlichen Einladungslink. Bitte öffne den Link, den du bekommen hast.";
+  $("#gate-lead").textContent = "Diese Einladung ist gerade nicht verfügbar. Versuch es bitte später noch einmal.";
   $("#name-form").hidden = true;
   $(".privacy-note", $("#gate")).hidden = true;
-}
-
-// ---------- Link-Generator (#setup) ----------
-
-function showSetup() {
-  $("#gate").hidden = true;
-  $("#gate").classList.remove("active");
-  $("#setup").hidden = false;
-  $("#setup-form").addEventListener("submit", async event => {
-    event.preventDefault();
-    const to = $("#setup-to").value;
-    const error = $("#setup-error");
-    if (!normalizeName(to)) { error.textContent = "Bitte gib den Vornamen der eingeladenen Person ein."; return; }
-    error.textContent = "";
-    const salt = crypto.getRandomValues(new Uint8Array(16));
-    const params = new URLSearchParams({ k: `${toBase64Url(salt)}.${await deriveNameHash(to, salt)}` });
-    const from = cleanDisplayName($("#setup-from").value);
-    if (from) params.set("von", from);
-    $("#setup-link").value = `${location.origin}${location.pathname}#${params}`;
-    $("#setup-result").hidden = false;
-    $("#setup-link").select();
-  });
-  $("#setup-copy").addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText($("#setup-link").value); showToast("Link kopiert."); }
-    catch { $("#setup-link").select(); showToast("Bitte manuell kopieren (Strg+C)."); }
-  });
-  setTimeout(() => $("#setup-from").focus(), 250);
 }
 
 // ---------- Darstellung & Ablauf ----------
@@ -146,7 +142,7 @@ function cycleTheme() {
 }
 
 function unlockPlanner({ fresh = false } = {}) {
-  sessionStorage.setItem(ACCESS_KEY, invite.k);
+  applyPersonalization();
   $("#gate").hidden = true;
   $("#gate").classList.remove("active");
   $("#planner").hidden = false;
@@ -527,14 +523,14 @@ function initializeParticles() {
 
 // ---------- Start ----------
 
-function init() {
+async function init() {
   document.title = CONFIG.websiteTitle;
   $("#brand-title").textContent = CONFIG.websiteTitle;
   setTheme(localStorage.getItem(THEME_KEY) || CONFIG.defaultTheme);
   $("#theme-toggle").addEventListener("click", cycleTheme);
+  // Verhindert, dass das Formular den Namen als URL-Parameter abschickt, solange die Einladung noch lädt.
+  $("#name-form").addEventListener("submit", event => event.preventDefault());
   initializeParticles();
-
-  if (location.hash === "#setup") { showSetup(); return; }
 
   if (!window.isSecureContext || !crypto.subtle) {
     $("#gate-lead").textContent = "Bitte öffne die Seite über https.";
@@ -542,9 +538,8 @@ function init() {
     return;
   }
 
-  loadInvite();
+  await loadInvite();
   if (!invite) { showMissingInvite(); return; }
-  applyPersonalization();
 
   makeChoices("activity-choices", ACTIVITIES, "activity");
   makeChoices("restaurant-choices", RESTAURANTS, "restaurant");
@@ -559,7 +554,7 @@ function init() {
     const input = $("#name-input"), error = $("#name-error"), submit = $("#name-form button[type='submit']");
     submit.disabled = true;
     try {
-      if (await validateName(input.value)) { error.textContent = ""; unlockPlanner(); }
+      if (await unlockWithName(input.value)) { error.textContent = ""; unlockPlanner(); }
       else { error.textContent = "Diese Einladung scheint leider nicht für dich bestimmt zu sein."; input.select(); }
     } finally {
       checking = false; submit.disabled = false;
@@ -583,7 +578,7 @@ function init() {
   $("#email-button").addEventListener("click", sendEmail);
   $$(".ripple").forEach(button => button.addEventListener("pointerdown", addRipple));
 
-  if (sessionStorage.getItem(ACCESS_KEY) === invite.k) unlockPlanner();
+  if (restoreSession()) unlockPlanner();
   else setTimeout(() => $("#name-input").focus(), 250);
 }
 
